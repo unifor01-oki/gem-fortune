@@ -68,7 +68,7 @@
   .velvet .muted, .velvet .plain { color: var(--on-velvet-muted); }
   .velvet .plain:hover:enabled { color: var(--on-velvet); background: hsl(0 0% 100% / .08); }
   .top { display: flex; align-items: center; justify-content: space-between; height: 60px; }
-  .top .plain { margin-right: -12px; }
+  .links { display: flex; margin-right: -12px; }
   #tabs { display: flex; border-bottom: 1px solid hsl(0 0% 100% / .18); }
   #tabs button { flex: 1 1 auto; min-height: 48px; white-space: nowrap; margin-bottom: -1px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--on-velvet-muted); }
   #tabs button:hover { color: var(--on-velvet); }
@@ -141,6 +141,8 @@
   summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
   summary::before { content: "+"; width: 22px; }
   details[open] summary::before { content: "−"; }
+  .preview img { display: block; width: 100%; max-width: 320px; border: 1px solid var(--line); -webkit-touch-callout: default; }
+  #toast { position: fixed; left: 50%; bottom: 24px; z-index: 10; width: max-content; max-width: calc(100% - 40px); padding: 12px 20px; border-radius: 6px; background: var(--text); color: var(--bg); transform: translateX(-50%); }
   .actions { display: flex; flex-wrap: wrap; gap: 12px; }
   footer { padding: 32px 0 64px; }
   #copyright { margin-top: 16px; text-align: center; }
@@ -175,6 +177,10 @@
   @media (max-width: 760px) {
     .wrap { padding: 0 20px; }
     .top { height: 52px; }
+    .links { margin-right: -8px; }
+    .links .plain { padding: 8px; font-size: 14px; }
+    #home { gap: 7px; font-size: 18px; }
+    #home svg { width: 28px; height: 28px; }
     .stage { background: radial-gradient(ellipse 340px 320px at 50% 200px, var(--velvet-light), transparent) var(--velvet); }
     .hero { grid-template-columns: minmax(0, 1fr); gap: 28px; padding: 20px 0 44px; }
     .hero .gem { max-width: 220px; }
@@ -201,6 +207,9 @@
     .rows svg { width: 28px; height: 28px; }
   }
   @media (max-width: 350px) {
+    #home { gap: 5px; font-size: 16px; }
+    #home svg { width: 24px; height: 24px; }
+    .links .plain { padding: 8px 5px; font-size: 13px; }
     form .row { column-gap: 8px; }
     input[type="number"] { width: 46px; padding: 8px 6px; }
     #year { width: 62px; }
@@ -213,7 +222,10 @@
     <div class="top">
       <h1><button type="button" id="home" aria-label="보석 운세, 첫 화면으로">
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M20 2.6A14 14 0 1 0 29.4 20A10.6 10.6 0 1 1 20 2.6Z" fill="currentColor"/><path d="M17.6 6.5h7.8l3.4 4.3-7.3 9.4-7.3-9.4z" fill="var(--mark)"/><path d="M18.6 10.8h5.8l-2.9 9.4z" fill="var(--mark-light)"/><path d="M17.6 6.5l1 4.3h-4.4zM21.5 6.5l2.9 4.3h-5.8z" fill="var(--mark-bright)"/></svg>보석 운세</button></h1>
-      <button class="plain" id="edit" hidden></button>
+      <div class="links">
+        <button type="button" class="plain" id="edit" hidden></button>
+        <button type="button" class="plain" id="share-site">공유하기</button>
+      </div>
     </div>
     <nav id="tabs" aria-label="메뉴"></nav>
   </div>
@@ -274,6 +286,7 @@
     <p id="copyright" hidden>@copyright(2026) UniFOr</p>
   </footer>
 </main>
+<div id="toast" role="status" hidden></div>
 
 <script id="engine">
 // ===== 계산부: 화면(DOM)을 쓰지 않는다 =====
@@ -1204,64 +1217,181 @@ function matchBody(m) {
   ];
 }
 
-// ===== 이미지 저장과 공유 =====
-// 생년월일은 이미지에 넣지 않는다.
-async function drawCard({ label, title, score, gems, lines }) {
-  const W = 1080, H = 1350, c = el('canvas', { width: W, height: H }), g = c.getContext('2d'), h = gems[0].c[0];
-  const css = getComputedStyle(document.documentElement), serif = css.getPropertyValue('--serif'), sans = css.getPropertyValue('--sans');
-  g.fillStyle = `hsl(${h}, 30%, 9%)`; g.fillRect(0, 0, W, H);
-  const glow = g.createRadialGradient(W / 2, 430, 40, W / 2, 430, 620);
-  glow.addColorStop(0, `hsla(${h}, 32%, 26%, 1)`); glow.addColorStop(1, `hsla(${h}, 32%, 9%, 0)`);
-  g.fillStyle = glow; g.fillRect(0, 0, W, H);
-  const size = gems.length > 1 ? 380 : 480;
-  for (const [i, gem] of gems.entries()) {
-    const img = new Image();
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(gemSvg(gem).replace('width="200" height="200"', `width="${size}" height="${size}"`));
-    await img.decode();
-    g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 50; g.shadowOffsetY = 36;
-    g.drawImage(img, W / 2 - (size * gems.length + 40 * (gems.length - 1)) / 2 + i * (size + 40), 430 - size / 2, size, size);
-  }
-  g.shadowColor = 'transparent'; g.textAlign = 'center';
-  // 낱말 단위로 줄을 바꿔 쓰고, 다음 줄의 위치를 돌려준다
-  const write = (text, y, font, color, lineHeight) => {
-    g.font = font; g.fillStyle = color;
-    let line = '';
-    for (const word of text.split(' ')) {
-      const next = line ? `${line} ${word}` : word;
-      if (line && g.measureText(next).width > W - 180) { g.fillText(line, W / 2, y); y += lineHeight; line = word; } else line = next;
-    }
-    g.fillText(line, W / 2, y);
-    return y + lineHeight;
+// ===== 페이지 전체를 이미지로 =====
+// 화면에 보이는 글자, 선, 막대, 보석을 그 위치 그대로 캔버스에 옮긴다. 외부 라이브러리는 쓰지 않는다.
+const SITE_URL = 'https://unifor01-oki.github.io/gem-fortune/';
+const clearColor = (c) => c === 'transparent' || /^rgba\(.*, 0\)$/.test(c);
+
+async function drawSvg(g, svg, box, scale, shadow) {
+  const copy = svg.cloneNode(true), from = [svg, ...svg.querySelectorAll('*')], to = [copy, ...copy.querySelectorAll('*')];
+  // 화면의 색 변수는 이미지 안에서 쓸 수 없어 실제 색으로 바꾼다
+  to.forEach((node, i) => { if (/var\(|currentColor/.test(node.getAttribute('fill') ?? '')) node.setAttribute('fill', getComputedStyle(from[i]).fill); });
+  copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  copy.setAttribute('width', Math.ceil(box.width * scale)); copy.setAttribute('height', Math.ceil(box.height * scale));
+  const img = new Image();
+  await new Promise((done, fail) => { img.onload = done; img.onerror = () => fail(new Error('svg')); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(copy)); });
+  g.save();
+  if (shadow) { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 26 * scale; g.shadowOffsetY = 22 * scale; }
+  g.drawImage(img, box.left, box.top, box.width, box.height);
+  g.restore();
+}
+
+function drawText(g, node, dx, dy) {
+  const css = getComputedStyle(node.parentElement), range = document.createRange();
+  g.font = `${css.fontStyle} ${css.fontWeight} ${css.fontSize} ${css.fontFamily}`; g.fillStyle = css.color; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+  const m = g.measureText('가'), up = m.fontBoundingBoxAscent ?? parseFloat(css.fontSize) * 0.88, down = m.fontBoundingBoxDescent ?? parseFloat(css.fontSize) * 0.24;
+  const put = (from, to) => {
+    range.setStart(node, from); range.setEnd(node, to);
+    const rects = [...range.getClientRects()].filter((r) => r.width);
+    if (rects.length > 1 && to - from > 1) { for (let i = from; i < to; i++) put(i, i + 1); return; }   // 낱말 중간에서 줄이 바뀐 경우
+    if (rects[0]) g.fillText(node.nodeValue.slice(from, to), rects[0].left + dx, rects[0].top + dy + (rects[0].height - up - down) / 2 + up);
   };
-  const light = `hsl(${h}, 14%, 95%)`, dim = `hsl(${h}, 12%, 74%)`;
-  write(label, 108, `400 34px ${sans}`, dim, 46);
-  let y = write(title, 800, `600 66px ${serif}`, light, 84);
-  y = write(`${score}점`, y + 26, `600 84px ${serif}`, light, 74);
-  for (const line of lines) y = write(line, y + 6, `400 34px ${sans}`, light, 50);
-  write('보석 운세', H - 62, `600 32px ${serif}`, dim, 40);
+  for (const w of node.nodeValue.matchAll(/\S+/g)) put(w.index, w.index + w[0].length);
+}
+
+async function drawElement(g, node, dx, dy, scale, accent) {
+  if (node.nodeType === Node.TEXT_NODE) return drawText(g, node, dx, dy);
+  if (node.nodeType !== Node.ELEMENT_NODE || node.matches('details')) return;
+  const r = node.getBoundingClientRect(), css = getComputedStyle(node);
+  if (!r.width && !r.height) return;
+  const box = { left: r.left + dx, top: r.top + dy, width: r.width, height: r.height };
+  if (node.matches('svg')) return drawSvg(g, node, box, scale, Boolean(node.closest('.gem')));
+  if (!clearColor(css.backgroundColor)) {
+    g.fillStyle = css.backgroundColor; g.beginPath();
+    if (g.roundRect) g.roundRect(box.left, box.top, box.width, box.height, parseFloat(css.borderTopLeftRadius) || 0); else g.rect(box.left, box.top, box.width, box.height);
+    g.fill();
+  }
+  for (const [side, x, y, w, h] of [['Top', 0, 0, 1, 0], ['Bottom', 0, 1, 1, 0], ['Left', 0, 0, 0, 1], ['Right', 1, 0, 0, 1]]) {
+    const size = parseFloat(css[`border${side}Width`]);
+    if (!size || css[`border${side}Style`] === 'none' || node.matches('section')) continue;
+    g.fillStyle = css[`border${side}Color`];
+    g.fillRect(box.left + x * (box.width - size), box.top + y * (box.height - size), w ? box.width : size, h ? box.height : size);
+  }
+  if (node.matches('.cal [aria-current]')) { g.strokeStyle = accent; g.lineWidth = 2; g.strokeRect(box.left, box.top, box.width, box.height); }
+  if (node.matches('li')) { g.fillStyle = accent; g.beginPath(); g.arc(box.left - 12, box.top + parseFloat(css.lineHeight) / 2, 3, 0, 7); g.fill(); }
+  for (const child of node.childNodes) await drawElement(g, child, dx, dy, scale, accent);
+}
+
+async function drawPage(label) {
+  await document.fonts?.ready;
+  const hero = $('hero').firstElementChild, sections = [...$('result').children].filter((x) => x.id !== 'sharing');
+  const wrap = $('result').getBoundingClientRect(), pad = 28, W = Math.round(wrap.width) + pad * 2, dx = pad - wrap.left;
+  const top = 108, heroH = hero.getBoundingClientRect().height, foot = 92;
+  const H = Math.ceil(top + heroH + sections.reduce((a, s) => a + s.getBoundingClientRect().height, 0) + foot);
+  const scale = Math.min(2, Math.sqrt(15e6 / (W * H)), 16000 / H);   // 휴대폰이 다룰 수 있는 이미지 크기를 넘지 않게 한다
+  const c = el('canvas', { width: Math.round(W * scale), height: Math.round(H * scale) }), g = c.getContext('2d');
+  if (!g) throw new Error('canvas');
+  g.scale(scale, scale);
+  const root = getComputedStyle(document.body), velvet = getComputedStyle(document.querySelector('.bar-top')), dim = getComputedStyle(document.querySelector('.velvet .plain')).color;
+  const accent = getComputedStyle($('save-image')).backgroundColor, line = getComputedStyle(sections[0]).borderBottomColor, h = getComputedStyle(document.documentElement).getPropertyValue('--h').trim();
+  g.fillStyle = root.backgroundColor; g.fillRect(0, 0, W, H);
+  // 위쪽 벨벳과 보석 뒤의 빛
+  g.fillStyle = velvet.backgroundColor; g.fillRect(0, 0, W, top + heroH);
+  const heroTop = hero.getBoundingClientRect().top, gem = hero.querySelector('.gem').getBoundingClientRect();
+  const cx = gem.left + gem.width / 2 + dx, cy = top + gem.top + gem.height / 2 - heroTop, glow = g.createRadialGradient(cx, cy, 20, cx, cy, Math.max(300, gem.width * 1.4));
+  glow.addColorStop(0, `hsla(${h}, 32%, 23%, 1)`); glow.addColorStop(1, `hsla(${h}, 32%, 9%, 0)`);
+  g.fillStyle = glow; g.fillRect(0, 0, W, top + heroH);
+  // 로고와 날짜
+  await drawSvg(g, $('home').querySelector('svg'), { left: pad, top: 20, width: 32, height: 32 }, scale);
+  const h1 = getComputedStyle(document.querySelector('h1')), sans = root.fontFamily;
+  const put = (text, x, y, font, color, align = 'left') => { g.font = font; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(text, x, y); };
+  put('보석 운세', pad + 42, 37, `600 20px ${h1.fontFamily}`, velvet.color);
+  put(label, W / 2, 82, `700 16px ${sans}`, velvet.color, 'center');
+  await drawElement(g, hero, dx, top - heroTop, scale, accent);
+  let y = top + heroH;
+  for (const s of sections) {
+    const r = s.getBoundingClientRect();
+    await drawElement(g, s, dx, y - r.top, scale, accent);
+    y += r.height;
+    g.fillStyle = line; g.fillRect(pad, y - 1, W - pad * 2, 1);
+  }
+  put(SITE_URL.replace('https://', ''), W / 2, y + 34, `400 14px ${sans}`, getComputedStyle(document.querySelector('footer')).color, 'center');
+  put('@copyright(2026) UniFOr', W / 2, y + 58, `400 14px ${sans}`, getComputedStyle(document.querySelector('footer')).color, 'center');
   return new Promise((done, fail) => c.toBlob((b) => (b ? done(b) : fail(new Error('toBlob'))), 'image/png'));
 }
 
-function sharing(card) {
-  const status = el('p', { role: 'status', className: 'muted' });
-  const make = async () => new File([await drawCard(card)], `보석운세-${card.file}.png`, { type: 'image/png' });
-  const run = (work) => async () => {
-    status.textContent = '이미지를 만들고 있습니다.';
-    try { status.textContent = await work(await make()); }
-    catch (e) { status.textContent = e.name === 'AbortError' ? '' : '이미지를 만들지 못했습니다. 화면을 캡처해 주세요.'; }
-  };
-  const save = el('button', { type: 'button', className: 'primary', id: 'save-image' }, '이미지 저장');
-  save.onclick = run((file) => {
-    const url = URL.createObjectURL(file);
-    el('a', { href: url, download: file.name }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-    return '이미지를 저장했습니다. 다운로드 폴더를 확인하세요.';
-  });
-  const share = el('button', { type: 'button', className: 'secondary' }, '공유하기');
-  share.hidden = !navigator.canShare?.({ files: [new File([''], 'a.png', { type: 'image/png' })] });
-  share.onclick = run(async (file) => { await navigator.share({ files: [file], title: '보석 운세' }); return '공유했습니다.'; });
-  return block('간직하고 나누기', prose('결과를 한 장의 이미지로 만듭니다. 생년월일은 이미지에 들어가지 않습니다.'), el('div', { className: 'actions' }, save, share), status);
+// ===== 저장과 공유 =====
+let toastTimer;
+function toast(text) {
+  $('toast').textContent = text; $('toast').hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 4000);
 }
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* 아래 옛 방식으로 다시 해 본다 */ }
+  const box = el('textarea', { value: text, readOnly: true, style: 'position:fixed;top:0;left:0;opacity:0' });
+  document.body.append(box); box.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { /* 복사를 막은 브라우저 */ }
+  box.remove();
+  return ok;
+}
+// 공유 창을 열고, 없으면 복사한다. 돌려주는 값: 'shared', 'cancelled', 'copied', 'failed'
+async function shareText(data, copy) {
+  if (navigator.share) {
+    try { await navigator.share(data); return 'shared'; } catch (e) { if (e.name === 'AbortError') return 'cancelled'; }
+  }
+  return (await copyText(copy)) ? 'copied' : 'failed';
+}
+// 위쪽 '공유하기': 앱 주소를 보낸다
+$('share-site').onclick = async () => {
+  const result = await shareText({ title: '보석 운세', text: '생년월일로 보는 보석 운세', url: SITE_URL }, SITE_URL);
+  if (result === 'copied') toast('주소를 복사했습니다. 보낼 곳에 붙여넣으세요.');
+  if (result === 'failed') toast(`이 주소를 보내 주세요: ${SITE_URL}`);
+};
+
+// 결과 화면 아래의 '이미지 저장'과 '내용 공유하기': 지금 보고 있는 페이지만 다룬다
+function sharing({ file, label }) {
+  const status = el('p', { role: 'status', className: 'muted' }), preview = el('div', { className: 'preview' });
+  let ready = null;   // 한 번 만든 이미지는 다시 쓴다
+  const make = async () => {
+    if (!ready) { status.textContent = '이미지를 만들고 있습니다.'; ready = new File([await drawPage(label)], `보석운세-${file}.png`, { type: 'image/png' }); }
+    return ready;
+  };
+  const pageText = () => [`[보석 운세] ${label}`, $('hero').innerText, ...[...$('result').children].filter((x) => x.id !== 'sharing').map((x) => x.innerText)].join('\n\n').replace(/\n{3,}/g, '\n\n');
+  const failed = '이미지를 만들지 못했습니다. 화면을 캡처해 주세요.';
+
+  const save = el('button', { type: 'button', className: 'primary', id: 'save-image' }, '이미지 저장');
+  save.onclick = async () => {
+    try {
+      const image = await make(), url = URL.createObjectURL(image);
+      const link = el('a', { href: url, download: image.name });
+      document.body.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      status.textContent = '이미지를 저장했습니다. 다운로드 폴더를 확인하세요.';
+      // 앱 안의 브라우저처럼 내려받기가 막힌 휴대폰에서는 아래 그림을 길게 눌러 저장한다
+      if (matchMedia('(pointer: coarse)').matches) {
+        const data = await new Promise((done, fail) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = fail; r.readAsDataURL(image); });
+        preview.replaceChildren(el('img', { src: data, alt: `${label} 전체 내용` }));
+        status.textContent = '이미지를 저장했습니다. 저장된 파일이 없으면 아래 그림을 길게 눌러 저장하세요.';
+      }
+    } catch { status.textContent = failed; }
+  };
+
+  const share = el('button', { type: 'button', className: 'secondary', id: 'share-page' }, '내용 공유하기');
+  share.onclick = async () => {
+    const canFile = navigator.canShare?.({ files: [new File([''], 'a.png', { type: 'image/png' })] });
+    if (canFile) {
+      let image;
+      try { image = await make(); } catch { status.textContent = failed; return; }
+      try { await navigator.share({ files: [image], title: label }); status.textContent = '공유했습니다.'; return; }
+      catch (e) {
+        if (e.name === 'AbortError') { status.textContent = ''; return; }
+        // 이미지를 만드는 사이 누른 효과가 끝난 경우. 만든 이미지가 있으니 다시 누르면 바로 열린다.
+        if (e.name === 'NotAllowedError' && !share.dataset.again) { share.dataset.again = '1'; status.textContent = '이미지가 준비됐습니다. ‘내용 공유하기’를 한 번 더 눌러 주세요.'; return; }
+      }
+    }
+    const text = pageText(), result = await shareText({ title: label, text }, text);
+    status.textContent = { shared: '공유했습니다.', cancelled: '', copied: '이 페이지의 내용을 글로 복사했습니다. 보낼 곳에 붙여넣으세요.', failed: '이 브라우저에서는 공유할 수 없습니다. ‘이미지 저장’을 이용해 주세요.' }[result];
+  };
+  const section = block('간직하고 나누기', prose('지금 보고 있는 페이지의 내용을 처음부터 끝까지 한 장의 이미지로 만듭니다.', el('p', { className: 'muted' }, SHARE_NOTE[tab === 'biz' || tab === 'match' ? tab : 'fortune'])), el('div', { className: 'actions' }, save, share), status, preview);
+  section.id = 'sharing';
+  return section;
+}
+const SHARE_NOTE = {
+  fortune: '생년월일 숫자는 들어가지 않지만, ‘나의 사주’와 ‘나의 탄생석’에서 태어난 때를 짐작할 수 있습니다.',
+  biz: '생년월일은 들어가지 않습니다.',
+  match: '생년월일은 들어가지 않지만, 입력한 상대 이름은 들어갑니다.',
+};
 
 // ===== 전체 그리기 =====
 function paint(gem) {
@@ -1280,22 +1410,21 @@ function render() {
     const f = business(saju.me, anchor, todayJdn()), b = BIZ[f.main.name];
     paint(f.gem);
     $('hero').replaceChildren(bizHero(f));
-    $('result').replaceChildren(...bizBody(f), sharing({ file: `사업운-${f.y}년-${f.m}월`, label: `${f.y}년 ${f.m}월 사업운`, title: b.t, score: f.score, gems: [f.gem], lines: [`실행할 일: ${b.y[0]}`, `조심할 일: ${b.n[0]}`] }));
+    $('result').replaceChildren(...bizBody(f), sharing({ file: `사업운-${f.y}년-${f.m}월`, label: `${f.y}년 ${f.m}월 사업운` }));
     return;
   }
   if (tab === 'match') {
     const m = match(saju.me, saju.partner, todayJdn());
     paint(m.gems[0]);
     $('hero').replaceChildren(matchHero(m));
-    $('result').replaceChildren(...matchBody(m), sharing({ file: '궁합', label: `나와 ${partnerName()}의 궁합`, title: matchTitle(m), score: m.score, gems: m.gems,
-      lines: [`함께 지닐 보석: ${m.gems.map((g) => g.n).join(', ')}`, `함께하기 좋은 날: ${m.best.map((d) => { const t = fromJdn(d.jdn); return `${t.m}월 ${t.d}일`; }).join(', ')}`] }));
+    $('result').replaceChildren(...matchBody(m), sharing({ file: '궁합', label: `나와 ${partnerName()}의 궁합` }));
     return;
   }
-  const f = fortune(saju.me, tab, anchor), theme = THEME[f.main.name];
+  const f = fortune(saju.me, tab, anchor);
   paint(f.gem);
   $('hero').replaceChildren(hero(f));
   $('result').replaceChildren(...[reading(f), areas(f), phases(f), flow(f), jewelry(f), reasons(f), ...mySaju(),
-    sharing({ file: whenText().replace(/[ ~]+/g, '-'), label: whenText(), title: theme.t, score: f.score, gems: [f.gem], lines: [`${josa(f.gem.n, '이/가')} 전하는 말, ${f.gem.word}`, `하면 좋은 일: ${theme.y[0]}`] })].filter(Boolean));
+    sharing({ file: whenText().replace(/[ ~]+/g, '-'), label: `${whenText()} 운세` })].filter(Boolean));
 }
 
 // ===== 입력 =====

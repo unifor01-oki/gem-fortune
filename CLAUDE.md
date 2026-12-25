@@ -22,7 +22,8 @@ Two `<script>` blocks:
    - `#home` (logo and name) returns to the opening form, keeping what was entered during this visit. The mark (crescent holding a gem) is drawn twice, inline in the header and as the data-URI favicon, so change both together.
    - `render()` rebuilds the result view from state with `replaceChildren`. `openForm(who)` shows the shared input form for either person.
    - `paint(gem)` sets `--h` / `--s`; every colour in the page derives from the current gem.
-   - `drawCard` draws the shareable PNG on a canvas. Never put birth dates in it.
+   - `drawPage(label)` copies the rendered hero and result sections onto a canvas at their on-screen positions (text, boxes, borders, bars, SVGs). It skips `#sharing` and `details`. New visual CSS such as gradients, background images or pseudo-elements will not appear in the image unless `drawElement` handles it. Canvas size is capped for phones. No birth date digits in it.
+   - Sharing: `#share-site` shares `SITE_URL`; `#share-page` shares only the current page as an image, then falls back to text, then to copying. Both buttons must always be visible, because many phone in-app browsers lack file sharing.
 
 `localStorage` keys: `gem-fortune-partner` only. My own birth date is deliberately not saved: the user wants every visit to start from an empty form. The old `gem-fortune` key is removed on load. Keep the partner format `{ cal, y, m, d, leap, hour, name? }` backwards compatible.
 
