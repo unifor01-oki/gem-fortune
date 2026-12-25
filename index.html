@@ -1278,7 +1278,7 @@ async function drawPage(label) {
   const wrap = $('result').getBoundingClientRect(), pad = 28, W = Math.round(wrap.width) + pad * 2, dx = pad - wrap.left;
   const top = 108, heroH = hero.getBoundingClientRect().height, foot = 92;
   const H = Math.ceil(top + heroH + sections.reduce((a, s) => a + s.getBoundingClientRect().height, 0) + foot);
-  const scale = Math.min(2, Math.sqrt(15e6 / (W * H)), 16000 / H);   // 휴대폰이 다룰 수 있는 이미지 크기를 넘지 않게 한다
+  const scale = Math.min(2, Math.sqrt(15e6 / (W * H)), 12000 / H);   // 휴대폰이 다룰 수 있는 이미지 크기를 넘지 않게 한다
   const c = el('canvas', { width: Math.round(W * scale), height: Math.round(H * scale) }), g = c.getContext('2d');
   if (!g) throw new Error('canvas');
   g.scale(scale, scale);
@@ -1307,7 +1307,7 @@ async function drawPage(label) {
   }
   put(SITE_URL.replace('https://', ''), W / 2, y + 34, `400 14px ${sans}`, getComputedStyle(document.querySelector('footer')).color, 'center');
   put('@copyright(2026) UniFOr', W / 2, y + 58, `400 14px ${sans}`, getComputedStyle(document.querySelector('footer')).color, 'center');
-  return new Promise((done, fail) => c.toBlob((b) => (b ? done(b) : fail(new Error('toBlob'))), 'image/png'));
+  return new Promise((done, fail) => c.toBlob((b) => (b ? done(b) : fail(new Error('toBlob'))), 'image/jpeg', 0.92));
 }
 
 // ===== 저장과 공유 =====
@@ -1339,40 +1339,90 @@ $('share-site').onclick = async () => {
   if (result === 'failed') toast(`이 주소를 보내 주세요: ${SITE_URL}`);
 };
 
-// 결과 화면 아래의 '이미지 저장'과 '내용 공유하기': 지금 보고 있는 페이지만 다룬다
-function sharing({ file, label }) {
+// 카카오톡, 네이버, 인스타그램처럼 앱 안에서 열린 브라우저인지. 이런 곳은 파일 저장과 이미지 공유를 막는다.
+const UA = navigator.userAgent;
+const IN_APP = /KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\/|DaumApps|; wv\)/i.test(UA) || (/iPhone|iPad/.test(UA) && !/Safari\//.test(UA));
+
+// 보던 페이지를 기본 브라우저에서 이어서 연다. 입력한 정보는 주소의 # 뒤에 넣는데, 이 부분은 서버로 보내지지 않고 열자마자 지운다.
+function openOutside() {
+  const state = encodeURIComponent(JSON.stringify({ me: birth.me, partner: tab === 'match' ? birth.partner : null, tab, anchor }));
+  const url = `${location.origin}${location.pathname}#open=${state}`;
+  if (/KAKAOTALK/i.test(UA)) location.href = `kakaotalk://web/openExternal?url=${encodeURIComponent(url)}`;
+  else if (/Android/i.test(UA)) location.href = `intent://${url.replace(/^https?:\/\//, '')}#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end`;
+  else copyText(SITE_URL).then((ok) => toast(ok ? '주소를 복사했습니다. 사파리를 열어 주소창에 붙여넣으세요.' : `사파리에서 이 주소를 열어 주세요: ${SITE_URL}`));
+}
+function restoreFromLink() {
+  if (!location.hash.startsWith('#open=')) return false;
+  const text = location.hash.slice(6);
+  history.replaceState(null, '', location.pathname + location.search);
+  try {
+    const s = JSON.parse(decodeURIComponent(text)), good = (b) => b && birthJdn(b) !== null && HOURS.some(([v]) => v === b.hour);
+    if (!good(s.me) || !TABS.some(([k]) => k === s.tab) || !Number.isInteger(s.anchor) || !inRange(s.anchor)) return false;
+    if (s.tab === 'match') { if (!good(s.partner)) return false; birth.partner = { ...s.partner, name: String(s.partner.name ?? '').slice(0, 10) }; saju.partner = sajuFrom(birth.partner); }
+    birth.me = s.me; saju.me = sajuFrom(s.me);
+    go(s.tab, s.anchor);
+    $('sharing').scrollIntoView();
+    return true;
+  } catch { return false; }
+}
+
+// 페이지 내용을 글로 옮긴다. 도표는 ■□ 막대로 그린다.
+const textBar = (percent) => { const n = Math.round(percent / 10); return '■'.repeat(n) + '□'.repeat(10 - n); };
+function asText(node) {
+  if (node.nodeType === Node.TEXT_NODE) return node.nodeValue.trim();
+  if (node.nodeType !== Node.ELEMENT_NODE || node.matches('svg, details')) return '';
+  const kids = (sep) => [...node.childNodes].map(asText).filter(Boolean).join(sep);
+  if (node.matches('.bar')) return textBar(parseFloat(node.firstElementChild.style.width));
+  if (node.matches('.num')) return /개$/.test(node.textContent) ? node.textContent : `${node.textContent}점`;
+  if (node.matches('.meter')) { const [name, b, num, p] = node.children; return `${asText(name)} ${asText(b)} ${asText(num)}\n${asText(p)}`; }
+  if (node.matches('.cal')) return [...node.querySelectorAll('button')].map((b) => `${b.children[0].textContent}일 ${textBar(+b.children[1].textContent)} ${b.children[1].textContent}점`).join('\n');
+  if (node.matches('.rows button, .line, .pillars > div, .tag')) return kids(' ');
+  if (node.matches('dl')) return [...node.querySelectorAll('dt')].map((t) => `${t.textContent}: ${t.nextElementSibling.textContent}`).join('\n');
+  if (node.matches('h2')) return `[${node.textContent}]`;
+  if (node.matches('li')) return `- ${node.textContent}`;
+  if (node.matches('p, h3, span, b, strong')) return node.children.length && node.matches('.tag span, .tags') ? kids(' ') : node.textContent.trim();
+  return kids(node.matches('.meters, .body, .prose, .pair') ? '\n\n' : '\n');
+}
+
+// 결과 화면 아래의 '내용 저장'과 '내용 공유하기': 지금 보고 있는 페이지만 다룬다
+function sharing(label) {
   const status = el('p', { role: 'status', className: 'muted' }), preview = el('div', { className: 'preview' });
+  const failed = '이미지를 만들지 못했습니다. 화면을 캡처해 주세요.', d = fromJdn(anchor);
+  // 파일 이름에 한글이나 빈칸이 있으면 열지 못하는 휴대폰이 있어 영문과 숫자만 쓴다
+  const name = `gem-fortune-${tab}-${d.y}${String(d.m).padStart(2, '0')}${String(d.d).padStart(2, '0')}.jpg`;
   let ready = null;   // 한 번 만든 이미지는 다시 쓴다
   const make = async () => {
-    if (!ready) { status.textContent = '이미지를 만들고 있습니다.'; ready = new File([await drawPage(label)], `보석운세-${file}.png`, { type: 'image/png' }); }
+    if (!ready) { status.textContent = '이미지를 만들고 있습니다.'; ready = new File([await drawPage(label)], name, { type: 'image/jpeg' }); }
     return ready;
   };
-  const pageText = () => [`[보석 운세] ${label}`, $('hero').innerText, ...[...$('result').children].filter((x) => x.id !== 'sharing').map((x) => x.innerText)].join('\n\n').replace(/\n{3,}/g, '\n\n');
-  const failed = '이미지를 만들지 못했습니다. 화면을 캡처해 주세요.';
+  const showPreview = async (image) => {
+    const data = await new Promise((done, fail) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = fail; r.readAsDataURL(image); });
+    preview.replaceChildren(el('img', { src: data, alt: `${label} 전체 내용` }));
+  };
+  const pageText = () => [`보석 운세, ${label}`, asText($('hero')), ...[...$('result').children].filter((x) => x.id !== 'sharing').map(asText)].join('\n\n');
 
-  const save = el('button', { type: 'button', className: 'primary', id: 'save-image' }, '이미지 저장');
+  const save = el('button', { type: 'button', className: 'primary', id: 'save-image' }, '내용 저장');
   save.onclick = async () => {
     try {
-      const image = await make(), url = URL.createObjectURL(image);
-      const link = el('a', { href: url, download: image.name });
+      const image = await make();
+      if (IN_APP) {
+        await showPreview(image);
+        status.textContent = '지금 열린 앱에서는 파일 저장이 막혀 있습니다. ‘기본 브라우저로 열기’를 누르면 이 페이지가 그대로 열리고, 거기서 저장할 수 있습니다. 아래 그림을 길게 눌러 저장해도 됩니다.';
+        return;
+      }
+      const url = URL.createObjectURL(image), link = el('a', { href: url, download: image.name });
       document.body.append(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-      status.textContent = '이미지를 저장했습니다. 다운로드 폴더를 확인하세요.';
-      // 앱 안의 브라우저처럼 내려받기가 막힌 휴대폰에서는 아래 그림을 길게 눌러 저장한다
-      if (matchMedia('(pointer: coarse)').matches) {
-        const data = await new Promise((done, fail) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = fail; r.readAsDataURL(image); });
-        preview.replaceChildren(el('img', { src: data, alt: `${label} 전체 내용` }));
-        status.textContent = '이미지를 저장했습니다. 저장된 파일이 없으면 아래 그림을 길게 눌러 저장하세요.';
-      }
+      status.textContent = '저장했습니다. 다운로드 폴더를 확인하세요.';
+      if (matchMedia('(pointer: coarse)').matches) { await showPreview(image); status.textContent = '저장했습니다. 저장된 파일이 없으면 아래 그림을 길게 눌러 저장하세요.'; }
     } catch { status.textContent = failed; }
   };
 
   const share = el('button', { type: 'button', className: 'secondary', id: 'share-page' }, '내용 공유하기');
   share.onclick = async () => {
-    const canFile = navigator.canShare?.({ files: [new File([''], 'a.png', { type: 'image/png' })] });
-    if (canFile) {
-      let image;
-      try { image = await make(); } catch { status.textContent = failed; return; }
+    let image = null;
+    try { image = await make(); } catch { /* 이미지를 못 만들면 글로 공유한다 */ }
+    if (image && navigator.share && (!navigator.canShare || navigator.canShare({ files: [image] }))) {
       try { await navigator.share({ files: [image], title: label }); status.textContent = '공유했습니다.'; return; }
       catch (e) {
         if (e.name === 'AbortError') { status.textContent = ''; return; }
@@ -1380,10 +1430,15 @@ function sharing({ file, label }) {
         if (e.name === 'NotAllowedError' && !share.dataset.again) { share.dataset.again = '1'; status.textContent = '이미지가 준비됐습니다. ‘내용 공유하기’를 한 번 더 눌러 주세요.'; return; }
       }
     }
+    // 이미지를 보낼 수 없는 브라우저: 도표를 막대로 옮긴 글을 보내고, 그림도 아래에 보여 준다
     const text = pageText(), result = await shareText({ title: label, text }, text);
-    status.textContent = { shared: '공유했습니다.', cancelled: '', copied: '이 페이지의 내용을 글로 복사했습니다. 보낼 곳에 붙여넣으세요.', failed: '이 브라우저에서는 공유할 수 없습니다. ‘이미지 저장’을 이용해 주세요.' }[result];
+    if (image) await showPreview(image).catch(() => {});
+    const more = IN_APP ? ' 그림으로 보내려면 ‘기본 브라우저로 열기’를 누른 뒤 공유하세요.' : image ? ' 그림으로 보내려면 아래 그림을 길게 누르세요.' : '';
+    status.textContent = { shared: `글로 공유했습니다.${more}`, cancelled: '', copied: `이 페이지의 내용과 도표를 글로 복사했습니다. 보낼 곳에 붙여넣으세요.${more}`, failed: `이 브라우저에서는 바로 공유할 수 없습니다.${more}` }[result];
   };
-  const section = block('간직하고 나누기', prose('지금 보고 있는 페이지의 내용을 처음부터 끝까지 한 장의 이미지로 만듭니다.', el('p', { className: 'muted' }, SHARE_NOTE[tab === 'biz' || tab === 'match' ? tab : 'fortune'])), el('div', { className: 'actions' }, save, share), status, preview);
+  const outside = el('button', { type: 'button', className: 'secondary', id: 'open-outside', hidden: !IN_APP }, '기본 브라우저로 열기');
+  outside.onclick = openOutside;
+  const section = block('간직하고 나누기', prose('지금 보고 있는 페이지의 글과 도표를 처음부터 끝까지 한 장의 이미지로 만듭니다.', el('p', { className: 'muted' }, SHARE_NOTE[tab === 'biz' || tab === 'match' ? tab : 'fortune'])), el('div', { className: 'actions' }, save, share, outside), status, preview);
   section.id = 'sharing';
   return section;
 }
@@ -1410,21 +1465,21 @@ function render() {
     const f = business(saju.me, anchor, todayJdn()), b = BIZ[f.main.name];
     paint(f.gem);
     $('hero').replaceChildren(bizHero(f));
-    $('result').replaceChildren(...bizBody(f), sharing({ file: `사업운-${f.y}년-${f.m}월`, label: `${f.y}년 ${f.m}월 사업운` }));
+    $('result').replaceChildren(...bizBody(f), sharing(`${f.y}년 ${f.m}월 사업운`));
     return;
   }
   if (tab === 'match') {
     const m = match(saju.me, saju.partner, todayJdn());
     paint(m.gems[0]);
     $('hero').replaceChildren(matchHero(m));
-    $('result').replaceChildren(...matchBody(m), sharing({ file: '궁합', label: `나와 ${partnerName()}의 궁합` }));
+    $('result').replaceChildren(...matchBody(m), sharing(`나와 ${partnerName()}의 궁합`));
     return;
   }
   const f = fortune(saju.me, tab, anchor);
   paint(f.gem);
   $('hero').replaceChildren(hero(f));
   $('result').replaceChildren(...[reading(f), areas(f), phases(f), flow(f), jewelry(f), reasons(f), ...mySaju(),
-    sharing({ file: whenText().replace(/[ ~]+/g, '-'), label: `${whenText()} 운세` })].filter(Boolean));
+    sharing(`${whenText()} 운세`)].filter(Boolean));
 }
 
 // ===== 입력 =====
@@ -1518,7 +1573,7 @@ document.addEventListener('visibilitychange', () => {
   if (anchor === seenToday) anchor = t;
   seenToday = t; render();
 });
-openForm('me', true);
+if (!restoreFromLink()) openForm('me', true);
 </script>
 </body>
 </html>
