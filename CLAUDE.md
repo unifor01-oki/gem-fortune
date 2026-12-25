@@ -18,7 +18,7 @@ Two `<script>` blocks:
    - `GEMS` is the gem data; every element needs at least two gems because `match` picks two different ones.
 2. **UI script**: reading texts, then `gemSvg` (gem drawings), state, view builders, image card, form.
    - State: `birth` and `saju` (each `{ me, partner }`), `editing` (`'me'`, `'partner'` or `null`), `tab`, `anchor` (the viewed date). `unit()` maps the `biz` tab to month navigation.
-   - The page always opens on the registration form (`editing = 'me'`), prefilled when data is saved. The menu is visible in every state; `openTab(k)` submits the form first when it is showing my details.
+   - The page always opens on the registration form (`editing = 'me'`), prefilled with saved data, or with `DEFAULTS.me` (solar 1950-01-01, hour unknown) when nothing is saved. `#reset` only refills the fields; saved data changes on submit. The menu is visible in every state; `openTab(k)` submits the form first when it is showing my details.
    - `#home` (logo and name) returns to the opening form without clearing saved data. The mark (crescent holding a gem) is drawn twice, inline in the header and as the data-URI favicon, so change both together.
    - `render()` rebuilds the result view from state with `replaceChildren`. `openForm(who)` shows the shared input form for either person.
    - `paint(gem)` sets `--h` / `--s`; every colour in the page derives from the current gem.
