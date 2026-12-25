@@ -163,6 +163,8 @@
   input[type="number"] { width: 68px; }
   #year { width: 92px; }
   input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+  .velvet form .muted { color: var(--muted); }
+  #leap-note { margin-top: 8px; line-height: 1.6; }
   #error { color: var(--danger); }
 
   @media (max-width: 760px) {
@@ -239,6 +241,7 @@
             <label><input type="number" id="month" inputmode="numeric" placeholder="5" aria-describedby="error">월</label>
             <label><input type="number" id="day" inputmode="numeric" placeholder="15" aria-describedby="error">일</label>
           </div>
+          <p class="small muted" id="leap-note" role="status" hidden></p>
         </fieldset>
         <div>
           <label class="label" for="hour">태어난 시간</label>
@@ -282,15 +285,33 @@ function fromJdn(j) {
 }
 const daysIn = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
 
-// 음력 → 양력. 브라우저에 들어 있는 한국 음력(dangi)을 하루씩 대조한다.
-function lunarToJdn(y, m, d, leap) {
-  const f = new Intl.DateTimeFormat('en-u-ca-dangi', { timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric' });
-  const want = m + (leap ? 'bis' : '');
-  for (let j = toJdn(y, 1, 15), end = j + 410; j < end; j++) {
-    const p = Object.fromEntries(f.formatToParts(new Date((j - 2440588) * 864e5)).map((x) => [x.type, x.value]));
-    if (+(p.relatedYear ?? p.year) === y && p.month === want && +p.day === d) return j;
+// 음력 → 양력. 브라우저의 음력 기능은 기기마다 표기가 다르고 2017년 2월이 하루 틀려서, 한국 음력표를 직접 갖고 있다.
+// 1900~2049년을 해마다 16진수 다섯 자리로 적었다. 아래 13비트는 달마다 30일이면 1(29일이면 0), 그 위는 윤달의 달 번호(없으면 0).
+const LUNAR_FIRST = 1900, LUNAR_START = 2415051;   // 음력 1900년 1월 1일 = 양력 1900년 1월 31일
+const LUNAR =
+  '116d20075200ea50b64a0064b00a9b095560056a00b5905752007520db2500b2500a4b0b29b00aad0056a04b6900ba90fb52' +
+  '00d9200d250ba4d00956002b5095ad006d400da905d9200e920cd260052700a570b2b600ada006d406ea9007490f69300a93' +
+  '0052b0ca5b0096d00b6a09b5400ba400b4905a9300a950f52b0052d00aad0b56a00db200da407d4900d4a11a9500a9600556' +
+  '0cab500ad5006d208ea500ea500e4a06c9600a9b0f5560056a00b590b75200752007250964b00a4b112ab002ad0056b0cb69' +
+  '00da900d9209b2500d2515a4d00a56002b60d5ad006d400da90bd9200e9200d2606a5600a57112b600b5a006d40aec900749' +
+  '00693095270052b00a5b0555a0036a0fb5500ba400b490ba9300a950052d06a5d00aad135aa005d200da50bd4a00d4a00a95' +
+  '0952d0055600ab5055aa006d20cea500ea500e4a0ac9600c9b0055a06ad500b69177520075200b250d64b00a4b004ab0a55b' +
+  '0056d00b6905b5200d920fd2500d2500a4d0b4ad002b6005b5';
+const LUNAR_YEARS = [];
+for (let i = 0, start = LUNAR_START; i < LUNAR.length / 5; i++) {
+  const code = parseInt(LUNAR.slice(i * 5, i * 5 + 5), 16), leapMonth = code >> 13, months = [];
+  for (let k = 0; k < (leapMonth ? 13 : 12); k++) {
+    const leap = leapMonth > 0 && k === leapMonth, days = code >> k & 1 ? 30 : 29;
+    months.push({ m: leapMonth && k >= leapMonth ? k : k + 1, leap, start, days });
+    start += days;
   }
-  return null;
+  LUNAR_YEARS.push(months);
+}
+// 음력 한 달의 정보 { start, days }. 없는 달이면 undefined
+const lunarMonth = (y, m, leap) => LUNAR_YEARS[y - LUNAR_FIRST]?.find((x) => x.m === m && x.leap === Boolean(leap));
+function lunarToJdn(y, m, d, leap) {
+  const month = lunarMonth(y, m, leap);
+  return month && d >= 1 && d <= month.days ? month.start + d - 1 : null;
 }
 
 // 태양 황경(도). 절기를 정하는 데 쓴다. 오차는 시간으로 15분 안팎.
@@ -1270,7 +1291,14 @@ function render() {
 $('tray').append(...['사파이어', '에메랄드', '진주', '루비', '토파즈', '다이아몬드', '자수정', '아쿠아마린'].map((n) => picture(GEMS.find((g) => g.n === n))));
 $('hour').append(...HOURS.map(([value]) => el('option', { value }, value === '' ? '모름' : value === '0' ? '밤 12:00~새벽 1:29 (자시)' : value === '12' ? '밤 11:30~11:59 (자시)' : `${hourLabel(+value, '29')} (${BRANCHES[value]}시)`)));
 const calValue = () => document.querySelector('[name="cal"]:checked').value;
-document.querySelectorAll('[name="cal"]').forEach((r) => { r.onchange = () => { $('leap-wrap').hidden = calValue() !== 'lunar'; }; });
+document.querySelectorAll('[name="cal"]').forEach((r) => { r.onchange = () => { $('leap-wrap').hidden = calValue() !== 'lunar'; showLeapNote(); }; });
+// 같은 달이 두 번 있던 해라면 윤달을 고를 수 있다고 알려 준다
+function showLeapNote() {
+  const y = $('year').valueAsNumber, m = $('month').valueAsNumber, twice = calValue() === 'lunar' && lunarMonth(y, m, true);
+  $('leap-note').textContent = twice ? `음력 ${y}년에는 ${m}월이 두 번 있었습니다. 두 번째 ${m}월(윤${m}월)에 태어났을 때만 위의 ‘윤달’을 고르세요.` : '';
+  $('leap-note').hidden = !twice;
+}
+$('year').oninput = $('month').oninput = showLeapNote;
 
 function openForm(who, first = false) {
   editing = who;
@@ -1284,9 +1312,17 @@ function openForm(who, first = false) {
   document.querySelector(`[name="cal"][value="${b?.cal === 'lunar' ? 'lunar' : 'solar'}"]`).checked = true;
   $('leap-wrap').hidden = b?.cal !== 'lunar'; $('leap').checked = Boolean(b?.leap);
   $('year').value = b?.y ?? ''; $('month').value = b?.m ?? ''; $('day').value = b?.d ?? ''; $('hour').value = b?.hour ?? '';
+  showLeapNote();
   $('error').hidden = true; $('cancel').hidden = first || !saju.me;
   render();
   if (!first) { scrollTo(0, 0); $(partner ? 'name' : 'year').focus({ preventScroll: true }); }
+}
+
+// 왜 없는 날짜인지, 며칠까지 있는지 알려 준다.
+function dateError({ cal, y, m, leap }) {
+  if (cal !== 'lunar') return `${y}년 ${m}월은 ${daysIn(y, m)}일까지 있습니다. 날짜를 확인하세요.`;
+  const month = lunarMonth(y, m, leap);
+  return month ? `음력 ${y}년 ${leap ? '윤' : ''}${m}월은 ${month.days}일까지 있습니다. 날짜를 확인하세요.` : `${y}년에는 윤${m}월이 없습니다. 윤달 표시를 끄고 다시 눌러 보세요.`;
 }
 
 // 잘못된 칸과 안내 문장을 찾는다. 문제가 없으면 null.
@@ -1296,7 +1332,7 @@ function problem(b) {
   if (b.y > fromJdn(todayJdn()).y) return ['year', '오늘보다 뒤의 날짜입니다. 태어난 해를 확인하세요.'];
   if (b.m < 1 || b.m > 12) return ['month', '달은 1부터 12까지 입력하세요.'];
   const j = birthJdn(b);
-  if (j === null) return ['day', b.leap ? '그해에는 입력한 윤달 날짜가 없습니다. 윤달 표시와 날짜를 확인하세요.' : `${b.y}년 ${b.cal === 'lunar' ? '음력 ' : ''}${b.m}월에 없는 날짜입니다. 날짜를 확인하세요.`];
+  if (j === null) return ['day', dateError(b)];
   return j > todayJdn() ? ['year', '오늘보다 뒤의 날짜입니다. 생년월일을 확인하세요.'] : null;
 }
 

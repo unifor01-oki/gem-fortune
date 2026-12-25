@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Two `<script>` blocks:
 
 1. **`<script id="engine">`**: pure calculation, no DOM access. Keep it that way so it can be extracted and run in Node.
-   - Dates are integer Julian day numbers (`toJdn` / `fromJdn`). Lunar input is converted with `Intl` `dangi` calendar (`lunarToJdn`).
+   - Dates are integer Julian day numbers (`toJdn` / `fromJdn`). Lunar input is converted with the embedded table `LUNAR` (1900-2049, five hex digits per year: leap month number << 13, then one bit per month for 30 days). Do not go back to the `Intl` `dangi` calendar: its output format varies by browser, and it is one day off for lunar 2017-02.
    - Pillars are `{ s, b }` (stem 0-9, branch 0-11). The year pillar changes at 입춘 and the month pillar at solar terms, via `sunLongitude`.
    - `buildSaju(jdn, hour)` returns pillars, element counts, and `fav` (how favourable each of the 5 elements is, -1..1).
    - `fortune(saju, tab, jdn)` returns everything a period view needs. `business(saju, jdn, today)` builds the monthly business view (five `BIZ_NAMES` scores, recommended dates, 12-month flow); the '사업' area score is the mean of those five. `match(mine, yours, today)` does the same for compatibility; its score must be symmetric when the two people are swapped.
@@ -45,7 +45,7 @@ Two `<script>` blocks:
 
 ## Checking changes
 
-- Engine: extract the `engine` script and run it in Node. Known values: 2000-01-01 is a 무오 day; 1990-05-15 미시 is 경오 신사 경진 계미; lunar 2024-01-01 is 2024-02-10; the year pillar changes on 2024-02-04 at about 17:27 KST.
+- Engine: extract the `engine` script and run it in Node. Known values: 2000-01-01 is a 무오 day; 1990-05-15 미시 is 경오 신사 경진 계미; lunar 2024-01-01 is 2024-02-10; lunar 1963-04-01 is 1963-04-24 and leap 1963-04-01 is 1963-05-23; lunar 2017-02-01 is 2017-02-26; the year pillar changes on 2024-02-04 at about 17:27 KST.
 - UI: check all six tabs and the registration form at 320, 360, 768 and 1200px for horizontal overflow, in light and dark mode, plus image saving.
 - Serve over a temporary local port when testing so the user's saved `file://` data is not touched.
 - Update `README.md` when user-visible features change.
