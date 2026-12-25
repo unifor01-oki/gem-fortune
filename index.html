@@ -166,6 +166,10 @@
   input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
   .velvet form .muted { color: var(--muted); }
   #leap-note { margin-top: 8px; line-height: 1.6; }
+  /* 아직 고르지 않은 칸은 예시처럼 흐리게 보인다 */
+  input::placeholder { color: var(--muted); opacity: .6; }
+  select:has(option[value=""]:checked) { color: color-mix(in srgb, var(--muted) 60%, transparent); }
+  option { color: var(--text); background: var(--field); }
   #error { color: var(--danger); }
 
   @media (max-width: 760px) {
@@ -238,9 +242,9 @@
         <fieldset>
           <legend>생년월일</legend>
           <div class="row">
-            <label><input type="number" id="year" inputmode="numeric" placeholder="1990" aria-describedby="error">년</label>
-            <label><input type="number" id="month" inputmode="numeric" placeholder="5" aria-describedby="error">월</label>
-            <label><input type="number" id="day" inputmode="numeric" placeholder="15" aria-describedby="error">일</label>
+            <label><input type="number" id="year" inputmode="numeric" placeholder="1950" aria-describedby="error">년</label>
+            <label><input type="number" id="month" inputmode="numeric" placeholder="1" aria-describedby="error">월</label>
+            <label><input type="number" id="day" inputmode="numeric" placeholder="1" aria-describedby="error">일</label>
           </div>
           <p class="small muted" id="leap-note" role="status" hidden></p>
         </fieldset>
@@ -897,7 +901,7 @@ const TABS = [['day', '일간'], ['week', '주간'], ['month', '월간'], ['year
 const WEEK = [...'일월화수목금토'];
 const todayJdn = () => { const t = new Date(); return toJdn(t.getFullYear(), t.getMonth() + 1, t.getDate()); };
 
-// 내 생년월일은 저장하지 않는다. 접속할 때마다 처음 값(DEFAULTS.me)에서 시작한다. 예전 버전이 저장한 값은 지운다.
+// 내 생년월일은 저장하지 않는다. 접속할 때마다 빈칸에서 시작한다. 예전 버전이 저장한 값은 지운다.
 try { localStorage.removeItem(KEYS.me); } catch { /* 저장소가 막혀 있으면 지울 것도 없다 */ }
 const birth = { me: null, partner: load('partner') };   // { cal, y, m, d, leap, hour, name }
 const saju = { me: null, partner: birth.partner && sajuFrom(birth.partner) };
@@ -1307,8 +1311,8 @@ function showLeapNote() {
 }
 $('year').oninput = $('month').oninput = showLeapNote;
 
-// 저장된 정보가 없을 때와 '초기화'를 눌렀을 때 채우는 값. 상대 정보는 빈칸으로 둔다.
-const DEFAULTS = { me: { cal: 'solar', y: 1950, m: 1, d: 1, leap: false, hour: '' }, partner: { cal: 'solar', leap: false, hour: '' } };
+// 처음과 '초기화'를 눌렀을 때의 빈 상태. 1950년 1월 1일은 입력칸의 흐린 예시(placeholder)일 뿐 값이 아니다.
+const EMPTY = { cal: 'solar', leap: false, hour: '' };
 function fillForm(b) {
   $('name').value = b.name ?? '';
   document.querySelector(`[name="cal"][value="${b.cal === 'lunar' ? 'lunar' : 'solar'}"]`).checked = true;
@@ -1325,9 +1329,9 @@ function openForm(who, first = false) {
   $('setup-text').textContent = partner
     ? '상대의 생년월일을 입력하면 두 사람이 얼마나 잘 맞는지와 함께 지닐 보석을 알려 드립니다. 입력한 정보는 이 브라우저에만 저장됩니다.'
     : '태어난 날을 바탕으로 나에게 맞는 보석과 운세를 매일 알려 드립니다. 입력한 정보는 저장하거나 밖으로 보내지 않습니다.';
-  $('submit').textContent = partner ? '궁합 보기' : b ? '운세 보기' : '등록하고 운세 보기';
+  $('submit').textContent = partner ? '궁합 보기' : '운세 보기';
   $('name-wrap').hidden = !partner;
-  fillForm(b ?? DEFAULTS[who]);
+  fillForm(b ?? EMPTY);
   $('cancel').hidden = first || !saju.me;
   render();
   if (!first) { scrollTo(0, 0); $(partner ? 'name' : 'year').focus({ preventScroll: true }); }
@@ -1371,8 +1375,8 @@ $('home').onclick = () => {
   openForm('me', true); scrollTo(0, 0);
 };
 $('edit').onclick = () => openForm(tab === 'match' ? 'partner' : 'me');
-// 칸만 처음 값으로 되돌린다. 보고 있던 결과는 '운세 보기'를 눌러야 바뀐다.
-$('reset').onclick = () => { fillForm(DEFAULTS[editing]); $(editing === 'partner' ? 'name' : 'year').focus(); };
+// 칸만 비운다. 보고 있던 결과는 '운세 보기'를 눌러야 바뀐다.
+$('reset').onclick = () => { fillForm(EMPTY); $(editing === 'partner' ? 'name' : 'year').focus(); };
 $('cancel').onclick = () => { editing = null; if (tab === 'match' && !saju.partner) tab = 'day'; render(); $('edit').focus(); };
 $('prev').onclick = () => { anchor = moved(-1); render(); };
 $('next').onclick = () => { anchor = moved(1); render(); };

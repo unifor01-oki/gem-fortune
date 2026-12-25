@@ -18,13 +18,13 @@ Two `<script>` blocks:
    - `GEMS` is the gem data; every element needs at least two gems because `match` picks two different ones.
 2. **UI script**: reading texts, then `gemSvg` (gem drawings), state, view builders, image card, form.
    - State: `birth` and `saju` (each `{ me, partner }`), `editing` (`'me'`, `'partner'` or `null`), `tab`, `anchor` (the viewed date). `unit()` maps the `biz` tab to month navigation.
-   - The page always opens on the registration form (`editing = 'me'`), prefilled with `DEFAULTS.me` (solar 1950-01-01, hour unknown). `#reset` only refills the fields; the result changes on submit. The menu is visible in every state; `openTab(k)` submits the form first when it is showing my details.
+   - The page always opens on the registration form (`editing = 'me'`), with empty fields (`EMPTY`). 1950-01-01 appears only as a faint placeholder and must never be registered as a value. `#reset` only empties the fields; the result changes on submit. The menu is visible in every state; `openTab(k)` submits the form first when it is showing my details.
    - `#home` (logo and name) returns to the opening form, keeping what was entered during this visit. The mark (crescent holding a gem) is drawn twice, inline in the header and as the data-URI favicon, so change both together.
    - `render()` rebuilds the result view from state with `replaceChildren`. `openForm(who)` shows the shared input form for either person.
    - `paint(gem)` sets `--h` / `--s`; every colour in the page derives from the current gem.
    - `drawCard` draws the shareable PNG on a canvas. Never put birth dates in it.
 
-`localStorage` keys: `gem-fortune-partner` only. My own birth date is deliberately not saved: the user wants every visit to start from `DEFAULTS.me`. The old `gem-fortune` key is removed on load. Keep the partner format `{ cal, y, m, d, leap, hour, name? }` backwards compatible.
+`localStorage` keys: `gem-fortune-partner` only. My own birth date is deliberately not saved: the user wants every visit to start from an empty form. The old `gem-fortune` key is removed on load. Keep the partner format `{ cal, y, m, d, leap, hour, name? }` backwards compatible.
 
 ## Text tables
 
