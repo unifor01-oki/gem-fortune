@@ -143,6 +143,7 @@
   details[open] summary::before { content: "−"; }
   .actions { display: flex; flex-wrap: wrap; gap: 12px; }
   footer { padding: 32px 0 64px; }
+  #copyright { margin-top: 16px; text-align: center; }
 
   /* 입력 화면 */
   .setup { display: grid; grid-template-columns: 1fr 440px; gap: 64px; align-items: center; padding: 48px 0 72px; }
@@ -264,7 +265,9 @@
 </div>
 <main class="wrap">
   <div id="result"></div>
-  <footer class="small muted">사주를 쉽고 단순하게 옮긴 재미용 운세입니다. 보석의 기운은 색을 기준으로 이 앱에서 나눈 것입니다. 중요한 결정은 운세에 맡기지 마세요.</footer>
+  <footer class="small muted">사주를 쉽고 단순하게 옮긴 재미용 운세입니다. 보석의 기운은 색을 기준으로 이 앱에서 나눈 것입니다. 중요한 결정은 운세에 맡기지 마세요.
+    <p id="copyright" hidden>@copyright(2026) UniFOr</p>
+  </footer>
 </main>
 
 <script id="engine">
@@ -1262,6 +1265,7 @@ function paint(gem) {
 function render() {
   const open = Boolean(editing);
   $('setup').hidden = !open;
+  $('copyright').hidden = editing !== 'me';   // 첫 화면에만 보인다
   $('hero').hidden = $('edit').hidden = $('result').hidden = open;
   renderNav();
   if (open) return;
